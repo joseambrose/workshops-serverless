@@ -1,0 +1,526 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Workshops - Gestión de Talleres</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <script src="https://cdn.jsdelivr.net/npm/amazon-cognito-identity-js@6.3.15/dist/amazon-cognito-identity.min.js"></script>
+
+    <style>
+        body {
+            background-color: #f4f6f9;
+        }
+
+        .navbar {
+            background-color: #172554;
+        }
+
+        .hero {
+            background: linear-gradient(135deg, #172554, #2563eb);
+            color: white;
+            padding: 55px 20px;
+            border-radius: 12px;
+        }
+
+        .card {
+            border: none;
+            border-radius: 12px;
+        }
+
+        #appSection {
+            display: none;
+        }
+
+        .workshop-card {
+            min-height: 180px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- BARRA DE NAVEGACIÓN -->
+    <nav class="navbar navbar-dark">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="#">WORKSHOPS</a>
+
+            <button id="logoutButton"
+                    class="btn btn-outline-light btn-sm"
+                    onclick="cerrarSesion()"
+                    style="display:none;">
+                Cerrar sesión
+            </button>
+        </div>
+    </nav>
+
+    <!-- INICIO DE SESIÓN -->
+    <section class="container mt-5" id="loginSection">
+        <div class="card shadow p-4 mx-auto" style="max-width:420px;">
+
+            <h3 class="text-center mb-3">Iniciar sesión</h3>
+
+            <p class="text-center text-muted">
+                Ingresa a tu cuenta para administrar los talleres.
+            </p>
+
+            <label class="form-label">Correo electrónico</label>
+            <input type="email" id="loginEmail"
+                   class="form-control mb-3"
+                   placeholder="correo@ejemplo.com">
+
+            <label class="form-label">Contraseña</label>
+            <input type="password" id="loginPassword"
+                   class="form-control mb-3"
+                   placeholder="Tu contraseña">
+
+            <button class="btn btn-primary w-100"
+                    onclick="iniciarSesion()">
+                Entrar
+            </button>
+
+            <p id="loginMessage" class="mt-3 text-center"></p>
+        </div>
+    </section>
+
+    <!-- APLICACIÓN PRINCIPAL -->
+    <main class="container mt-4" id="appSection">
+
+        <section class="hero text-center mb-4">
+            <h1 class="fw-bold">Sistema de Gestión de Talleres</h1>
+            <p class="lead">
+                Organiza, consulta y registra talleres de formación profesional.
+            </p>
+        </section>
+
+        <div id="generalMessage" class="alert" style="display:none;"></div>
+
+        <!-- FORMULARIO -->
+        <section class="card shadow p-4 mb-4">
+            <h3 class="mb-3">Registrar nuevo taller</h3>
+
+            <form id="workshopForm">
+
+                <div class="mb-3">
+                    <label class="form-label">Nombre del taller</label>
+                    <input type="text" id="workshopName"
+                           class="form-control"
+                           placeholder="Ejemplo: Taller de Informática"
+                           required>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Descripción</label>
+                    <textarea id="workshopDescription"
+                              class="form-control"
+                              rows="3"
+                              placeholder="Describe el taller"></textarea>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Categoría</label>
+                    <select id="workshopCategory" class="form-select">
+                        <option value="Tecnología">Tecnología</option>
+                        <option value="Informática">Informática</option>
+                        <option value="Administración">Administración</option>
+                        <option value="General">General</option>
+                    </select>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Ubicación</label>
+                    <input type="text" id="workshopLocation"
+                           class="form-control"
+                           placeholder="Ejemplo: Panamá">
+                </div>
+
+                <button type="submit" class="btn btn-primary">
+                    Registrar taller
+                </button>
+            </form>
+        </section>
+
+        <!-- LISTADO -->
+        <section class="mb-5">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h3>Talleres disponibles</h3>
+
+                <button class="btn btn-outline-primary"
+                        onclick="cargarTalleres()">
+                    Actualizar
+                </button>
+            </div>
+
+            <div id="workshopList" class="row g-3">
+                <p class="text-muted">Cargando talleres...</p>
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="text-center text-muted py-4">
+        <p>Workshops © 2026 - Sistema de Gestión de Talleres</p>
+    </footer>
+
+    <script>
+
+        // =========================================
+        // CONFIGURACIÓN DE COGNITO
+        // =========================================
+
+        const poolData = {
+            UserPoolId: "us-east-2_ikcQ0otlL",
+            ClientId: "6aohfe45l0451bu9rubr2bgg3o"
+        };
+
+        const userPool =
+            new AmazonCognitoIdentity.CognitoUserPool(poolData);
+
+
+        // =========================================
+        // CONFIGURACIÓN DE API GATEWAY
+        // =========================================
+
+        const API_URL =
+            "https://zyjyh7meyb.execute-api.us-east-2.amazonaws.com/dev/workshops";
+
+
+        // =========================================
+        // INICIAR SESIÓN
+        // =========================================
+
+        function iniciarSesion() {
+
+            const email =
+                document.getElementById("loginEmail").value.trim();
+
+            const password =
+                document.getElementById("loginPassword").value;
+
+            const mensaje =
+                document.getElementById("loginMessage");
+
+            mensaje.textContent = "";
+
+            if (!email || !password) {
+                mensaje.textContent =
+                    "Completa el correo y la contraseña.";
+                mensaje.style.color = "red";
+                return;
+            }
+
+            const authenticationData = {
+                Username: email,
+                Password: password
+            };
+
+            const authenticationDetails =
+                new AmazonCognitoIdentity.AuthenticationDetails(
+                    authenticationData
+                );
+
+            const cognitoUser =
+                new AmazonCognitoIdentity.CognitoUser({
+                    Username: email,
+                    Pool: userPool
+                });
+
+            cognitoUser.authenticateUser(authenticationDetails, {
+
+                // INICIO DE SESIÓN CORRECTO
+                onSuccess: function(result) {
+
+                    const token =
+                        result.getIdToken().getJwtToken();
+
+                    localStorage.setItem("workshopsToken", token);
+
+                    mensaje.textContent =
+                        "Inicio de sesión exitoso.";
+
+                    mostrarAplicacion();
+                },
+
+                // ERROR DE AUTENTICACIÓN
+                onFailure: function(error) {
+
+                    mensaje.textContent =
+                        error.message || "Error al iniciar sesión.";
+
+                    mensaje.style.color = "red";
+                },
+
+                // CAMBIO DE CONTRASEÑA TEMPORAL
+                newPasswordRequired: function(userAttributes, requiredAttributes) {
+
+                    mensaje.textContent =
+                        "Tu usuario necesita una contraseña nueva.";
+
+                    mensaje.style.color = "blue";
+
+                    const nueva = prompt(
+                        "Cognito solicita cambiar tu contraseña temporal.\n\n" +
+                        "Escribe una contraseña nueva:"
+                    );
+
+                    if (!nueva) {
+                        mensaje.textContent =
+                            "Debes establecer una contraseña nueva para continuar.";
+                        mensaje.style.color = "red";
+                        return;
+                    }
+
+                    // No se envían atributos existentes que Cognito ya conoce.
+                    const atributos = {};
+
+                    cognitoUser.completeNewPasswordChallenge(
+                        nueva,
+                        atributos,
+                        {
+
+                            onSuccess: function(result) {
+
+                                const token =
+                                    result.getIdToken().getJwtToken();
+
+                                localStorage.setItem(
+                                    "workshopsToken",
+                                    token
+                                );
+
+                                mensaje.textContent =
+                                    "¡Contraseña actualizada correctamente!";
+
+                                mensaje.style.color = "green";
+
+                                mostrarAplicacion();
+                            },
+
+                            onFailure: function(error) {
+
+                                mensaje.textContent =
+                                    error.message ||
+                                    "No se pudo cambiar la contraseña.";
+
+                                mensaje.style.color = "red";
+                            }
+
+                        }
+                    );
+                }
+
+            });
+        }
+
+
+        // =========================================
+        // MOSTRAR APLICACIÓN
+        // =========================================
+
+        function mostrarAplicacion() {
+
+            document.getElementById("loginSection").style.display = "none";
+
+            document.getElementById("appSection").style.display = "block";
+
+            document.getElementById("logoutButton").style.display = "block";
+
+            cargarTalleres();
+        }
+
+
+        // =========================================
+        // CERRAR SESIÓN
+        // =========================================
+
+        function cerrarSesion() {
+
+            const cognitoUser = userPool.getCurrentUser();
+
+            if (cognitoUser) {
+                cognitoUser.signOut();
+            }
+
+            localStorage.removeItem("workshopsToken");
+
+            document.getElementById("appSection").style.display = "none";
+
+            document.getElementById("loginSection").style.display = "block";
+
+            document.getElementById("logoutButton").style.display = "none";
+
+            document.getElementById("loginPassword").value = "";
+
+            document.getElementById("loginMessage").textContent =
+                "Sesión cerrada correctamente.";
+        }
+
+
+        // =========================================
+        // CARGAR TALLERES
+        // =========================================
+
+        async function cargarTalleres() {
+
+            const lista =
+                document.getElementById("workshopList");
+
+            lista.innerHTML =
+                '<p class="text-muted">Cargando talleres...</p>';
+
+            try {
+
+                const respuesta = await fetch(API_URL);
+
+                if (!respuesta.ok) {
+                    throw new Error(
+                        "No se pudieron consultar los talleres."
+                    );
+                }
+
+                const talleres = await respuesta.json();
+
+                lista.innerHTML = "";
+
+                if (talleres.length === 0) {
+                    lista.innerHTML =
+                        '<p class="text-muted">Todavía no hay talleres registrados.</p>';
+                    return;
+                }
+
+                talleres.forEach(taller => {
+
+                    const columna = document.createElement("div");
+
+                    columna.className = "col-md-6 col-lg-4";
+
+                    const tarjeta = document.createElement("div");
+
+                    tarjeta.className =
+                        "card shadow-sm p-3 workshop-card";
+
+                    const titulo = document.createElement("h5");
+                    titulo.textContent =
+                        taller.name || "Taller sin nombre";
+
+                    const descripcion = document.createElement("p");
+                    descripcion.textContent =
+                        taller.description || "Sin descripción.";
+
+                    const categoria = document.createElement("p");
+                    categoria.textContent =
+                        "Categoría: " +
+                        (taller.category || "General");
+
+                    const ubicacion = document.createElement("p");
+                    ubicacion.textContent =
+                        "Ubicación: " +
+                        (taller.location || "No especificada");
+
+                    tarjeta.appendChild(titulo);
+                    tarjeta.appendChild(descripcion);
+                    tarjeta.appendChild(categoria);
+                    tarjeta.appendChild(ubicacion);
+
+                    columna.appendChild(tarjeta);
+
+                    lista.appendChild(columna);
+                });
+
+            } catch (error) {
+
+                lista.innerHTML =
+                    '<p class="text-danger">' +
+                    error.message +
+                    ' Verifica la URL y la configuración de CORS.</p>';
+            }
+        }
+
+
+        // =========================================
+        // REGISTRAR TALLER
+        // =========================================
+
+        document.getElementById("workshopForm")
+            .addEventListener("submit", async function(event) {
+
+                event.preventDefault();
+
+                const token =
+                    localStorage.getItem("workshopsToken");
+
+                if (!token) {
+                    mostrarMensaje(
+                        "Debes iniciar sesión para registrar un taller.",
+                        "danger"
+                    );
+                    return;
+                }
+
+                const nuevoTaller = {
+                    name: document.getElementById("workshopName").value,
+                    description: document.getElementById("workshopDescription").value,
+                    category: document.getElementById("workshopCategory").value,
+                    location: document.getElementById("workshopLocation").value
+                };
+
+                try {
+
+                    const respuesta = await fetch(API_URL, {
+
+                        method: "POST",
+
+                        headers: {
+                            "Content-Type": "application/json",
+                            "Authorization": token
+                        },
+
+                        body: JSON.stringify(nuevoTaller)
+                    });
+
+                    if (!respuesta.ok) {
+                        throw new Error(
+                            "No se pudo registrar el taller. Código: " +
+                            respuesta.status
+                        );
+                    }
+
+                    mostrarMensaje(
+                        "¡Taller registrado correctamente!",
+                        "success"
+                    );
+
+                    document.getElementById("workshopForm").reset();
+
+                    cargarTalleres();
+
+                } catch (error) {
+
+                    mostrarMensaje(error.message, "danger");
+                }
+            });
+
+
+        // =========================================
+        // MOSTRAR MENSAJES
+        // =========================================
+
+        function mostrarMensaje(texto, tipo) {
+
+            const mensaje =
+                document.getElementById("generalMessage");
+
+            mensaje.textContent = texto;
+
+            mensaje.className = "alert alert-" + tipo;
+
+            mensaje.style.display = "block";
+        }
+
+    </script>
+
+</body>
+</html>
